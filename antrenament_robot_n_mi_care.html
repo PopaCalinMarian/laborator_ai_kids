@@ -1,0 +1,545 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Antrenament Robot Inteligent - Reinforcement Learning pe limba copiilor</title>
+    <!-- Tailwind CSS pentru design premium -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts pentru un aspect modern și prietenos -->
+    <link href="https://fonts.googleapis.com/css2?family=Fredoka+One&family=Quicksand:wght@500;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Quicksand', sans-serif;
+        }
+        h1, h2, h3, h4 {
+            font-family: 'Fredoka One', cursive;
+        }
+    </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col justify-between">
+
+    <!-- Header -->
+    <header class="bg-slate-900/85 border-b border-indigo-500/20 sticky top-0 z-50 px-6 py-4 flex flex-col sm:flex-row justify-between items-center gap-4">
+        <div class="flex items-center space-x-3">
+            <span class="text-4xl animate-pulse">🤖</span>
+            <div>
+                <h1 class="text-xl sm:text-2xl text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 to-indigo-400">Dresează-ți Robotul!</h1>
+                <p class="text-xs text-slate-400 font-bold">Simulator de Reinforcement Learning (Q-Learning) cu istoric live</p>
+            </div>
+        </div>
+        
+        <div class="flex items-center space-x-3 bg-indigo-950/50 border border-indigo-500/30 px-4 py-2 rounded-2xl">
+            <span class="text-xs text-indigo-300 font-bold">EPISODUL:</span>
+            <span id="stat-episode" class="text-sm font-extrabold text-white bg-indigo-600 px-3 py-1 rounded-full shadow-md shadow-indigo-500/20">1</span>
+            <span class="text-xs text-indigo-300 font-bold ml-2">RECOMPENSĂ EPISOD:</span>
+            <span id="stat-reward" class="text-sm font-extrabold text-white bg-emerald-600 px-3 py-1 rounded-full shadow-md">0.0</span>
+            <span class="text-xs text-indigo-300 font-bold ml-2">PAȘI CURENȚI:</span>
+            <span id="stat-steps" class="text-sm font-extrabold text-white bg-slate-800 px-3 py-1 rounded-full border border-slate-700">0</span>
+        </div>
+    </header>
+
+    <!-- Main Workspace -->
+    <main class="container mx-auto px-4 py-6 max-w-5xl flex-grow grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+        
+        <!-- STÂNGA: Gridul de antrenament și vizualizarea 2D (7 coloane) -->
+        <div class="lg:col-span-7 bg-slate-900 border border-slate-800 p-6 rounded-3xl flex flex-col justify-between shadow-2xl relative">
+            <div class="mb-4 flex justify-between items-start">
+                <div>
+                    <h2 class="text-lg text-cyan-300 flex items-center gap-2 mb-1">
+                        <span>🎮</span> Arena de Antrenament a Robotului
+                    </h2>
+                    <p class="text-xs text-slate-400">Urmărește cum se completează săgețile de decizie și cum robotul evită zonele de alertă!</p>
+                </div>
+                <!-- Decizie Live Badge -->
+                <div id="decision-mode-badge" class="px-3 py-1 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-slate-800 text-slate-400 transition-all duration-150">
+                    Așteaptă Start...
+                </div>
+            </div>
+
+            <!-- Gridul Principal -->
+            <div class="flex justify-center my-4">
+                <div id="grid-board" class="grid grid-cols-5 grid-rows-5 gap-2 p-3 bg-slate-950 border-4 border-indigo-500/30 rounded-2xl shadow-inner max-w-[380px] w-full aspect-square">
+                    <!-- Elementele vor fi injectate din JS -->
+                </div>
+            </div>
+
+            <!-- Legenda vizuală îmbunătățită -->
+            <div class="grid grid-cols-5 gap-1 bg-slate-950 p-3 rounded-2xl border border-slate-800 text-[9px] sm:text-xs text-center font-bold">
+                <div class="flex items-center justify-center space-x-1">
+                    <span class="text-md sm:text-lg">🤖</span> <span class="text-slate-300">Robot</span>
+                </div>
+                <div class="flex items-center justify-center space-x-1">
+                    <span class="text-md sm:text-lg">💎</span> <span class="text-emerald-400">Comoară</span>
+                </div>
+                <div class="flex items-center justify-center space-x-1">
+                    <span class="text-md sm:text-lg">🔥</span> <span class="text-rose-500">Foc</span>
+                </div>
+                <div class="flex items-center justify-center space-x-1">
+                    <span class="text-cyan-400 text-sm">→</span> <span class="text-slate-300">Scurtătură</span>
+                </div>
+                <div class="flex items-center justify-center space-x-1">
+                    <span class="text-rose-400 text-sm">⚠️</span> <span class="text-rose-400" title="Zonă din apropierea focului marcată ca periculoasă">Evită zonă</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- DREAPTA: Control, Istoric și Codul Simplificat (5 coloane) -->
+        <div class="lg:col-span-5 flex flex-col justify-between gap-6">
+            
+            <!-- Panoul de Control (Parametrii inteligibili) -->
+            <div class="bg-slate-900 border border-slate-800 p-5 rounded-3xl shadow-xl">
+                <h3 class="text-md text-indigo-300 font-bold mb-4 flex items-center gap-2 border-b border-slate-800 pb-2">
+                    <span>🎛️</span> Setările „Dresajului”
+                </h3>
+
+                <div class="space-y-4">
+                    <!-- Sliders -->
+                    <div>
+                        <div class="flex justify-between text-xs font-bold mb-1">
+                            <span class="text-emerald-400">Recompensă Comoară (💎):</span>
+                            <span id="lbl-reward-target">+10</span>
+                        </div>
+                        <input type="range" id="param-reward-target" min="1" max="20" value="10" oninput="updateSliders()" class="w-full accent-emerald-500 bg-slate-950">
+                    </div>
+
+                    <div>
+                        <div class="flex justify-between text-xs font-bold mb-1">
+                            <span class="text-rose-400">Penalizare Capcană (🔥):</span>
+                            <span id="lbl-penalty-lava">-15</span>
+                        </div>
+                        <input type="range" id="param-penalty-lava" min="-30" max="-5" value="-15" oninput="updateSliders()" class="w-full accent-rose-500 bg-slate-950">
+                    </div>
+
+                    <div>
+                        <div class="flex justify-between text-xs font-bold mb-1">
+                            <span class="text-cyan-400 flex items-center gap-1">
+                                Curiozitatea Robotului (Exploration):
+                            </span>
+                            <span id="lbl-curiosity">30%</span>
+                        </div>
+                        <input type="range" id="param-curiosity" min="0" max="90" value="30" oninput="updateSliders()" class="w-full accent-cyan-500 bg-slate-950">
+                        <span class="text-[9px] text-slate-400 block mt-0.5">La 0%, robotul nu mai explorează deloc ci urmărește doar traseul învățat!</span>
+                    </div>
+
+                    <div>
+                        <div class="flex justify-between text-xs font-bold mb-1">
+                            <span class="text-amber-400">Viteza Antrenamentului:</span>
+                            <span id="lbl-speed">Normal</span>
+                        </div>
+                        <input type="range" id="param-speed" min="1" max="3" value="1" oninput="updateSliders()" class="w-full accent-amber-500 bg-slate-950">
+                    </div>
+                </div>
+
+                <!-- Butoane de Control -->
+                <div class="grid grid-cols-2 gap-3 mt-6">
+                    <button id="btn-play" onclick="togglePlay()" class="bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold py-3 px-4 rounded-2xl shadow transition transform active:scale-95 flex items-center justify-center gap-2">
+                        <span id="play-icon">▶️</span> <span id="play-text">Pornește</span>
+                    </button>
+                    <button onclick="resetTraining()" class="bg-slate-800 hover:bg-slate-700 text-slate-300 text-sm font-bold py-3 px-4 rounded-2xl border border-slate-700 transition transform active:scale-95 flex items-center justify-center gap-2">
+                        🔄 Resetează
+                    </button>
+                </div>
+            </div>
+
+            <!-- NOU: Secțiune de Istoric Performanță Episoade (Salvare scoruri) -->
+            <div class="bg-slate-900 border border-slate-800 p-5 rounded-3xl shadow-xl">
+                <h3 class="text-md text-emerald-400 font-bold mb-3 flex items-center gap-2 border-b border-slate-800 pb-2">
+                    <span>📈</span> Istoric Antrenament (Evoluție)
+                </h3>
+                <div id="history-log" class="space-y-2 text-xs font-mono max-h-[110px] overflow-y-auto">
+                    <p class="text-slate-500 italic text-center">Niciun episod încheiat încă. Pornește robotul!</p>
+                </div>
+            </div>
+
+            <!-- Codul Simplificat Vizual -->
+            <div class="bg-slate-900 border border-slate-800 p-5 rounded-3xl shadow-xl flex-grow flex flex-col justify-between">
+                <div>
+                    <h3 class="text-md text-amber-300 font-bold mb-3 flex items-center gap-2 border-b border-slate-800 pb-2">
+                        <span>💻</span> Codul Simplificat din Spatele AI-ului
+                    </h3>
+
+                    <!-- Pseudo-IDE -->
+                    <div class="bg-slate-950 p-4 rounded-2xl border border-slate-800 font-mono text-[11px] text-indigo-300 space-y-1 leading-relaxed relative overflow-hidden">
+                        <div id="code-line-explore" class="px-2 py-0.5 rounded transition duration-200">
+                            <span class="text-slate-500">1</span> <span class="text-purple-400">if</span> random() &lt; <span class="text-cyan-400" id="code-val-curiosity">30%</span>:
+                        </div>
+                        <div id="code-line-greedy" class="px-2 py-0.5 rounded transition duration-200">
+                            <span class="text-slate-500">2</span> &nbsp;&nbsp;&nbsp;&nbsp;directia = <span class="text-pink-400">alege_la_intamplare()</span> <span class="text-slate-500"># Explorare</span>
+                        </div>
+                        <div id="code-line-best" class="px-2 py-0.5 rounded transition duration-200">
+                            <span class="text-slate-500">3</span> <span class="text-purple-400">else</span>: directia = <span class="text-cyan-400">citeste_tabel_secrete()</span> <span class="text-slate-500"># Memorie</span>
+                        </div>
+                        <div id="code-line-step" class="px-2 py-0.5 rounded transition duration-200">
+                            <span class="text-slate-500">4</span> robot.<span class="text-amber-400">paseste</span>(directia)
+                        </div>
+                        <div id="code-line-reward" class="px-2 py-0.5 rounded transition duration-200">
+                            <span class="text-slate-500">5</span> <span class="text-purple-400">if</span> atins_comoara: scor = <span class="text-emerald-400" id="code-val-target">+10</span>
+                        </div>
+                        <div id="code-line-penalty" class="px-2 py-0.5 rounded transition duration-200">
+                            <span class="text-slate-500">6</span> <span class="text-purple-400">elif</span> atins_foc: scor = <span class="text-rose-400" id="code-val-lava">-15</span>
+                        </div>
+                        <div id="code-line-update" class="px-2 py-0.5 rounded transition duration-200">
+                            <span class="text-slate-500">7</span> <span class="text-indigo-400">tabel_secrete</span>[stare] = vechi + scor
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+
+    </main>
+
+    <!-- Footer -->
+    <footer class="bg-slate-900 border-t border-slate-800 text-center py-4 text-xs text-slate-500 font-bold">
+        Creat pentru Laboratorul de AI pentru Copii • Super Asistentul tău personal de învățare
+    </footer>
+
+    <!-- Logica simulatorului de Reinforcement Learning -->
+    <script>
+        // Setări de Grid (5x5)
+        const GRID_SIZE = 5;
+        let robotX = 0;
+        let robotY = 0;
+        const targetX = 4;
+        const targetY = 4;
+        
+        // Coordonatele capcanelor de foc
+        const lavas = [
+            {x: 1, y: 2},
+            {x: 2, y: 0},
+            {x: 3, y: 1},
+            {x: 2, y: 3},
+            {x: 4, y: 2}
+        ];
+
+        // Q-Learning Tabela de Secrete a Robotului (Tabela Q)
+        let Q_table = {};
+        let episodeHistory = [];
+
+        // Inițializare Q-Table pentru toate căsuțele cu valori de zero
+        function initQTable() {
+            Q_table = {};
+            for (let x = 0; x < GRID_SIZE; x++) {
+                for (let y = 0; y < GRID_SIZE; y++) {
+                    Q_table[`${x},${y}`] = [0.0, 0.0, 0.0, 0.0];
+                }
+            }
+        }
+
+        // Variabile de antrenament
+        let isPlaying = false;
+        let trainInterval = null;
+        let stepsCount = 0;
+        let episodeCount = 1;
+        let currentEpisodeReward = 0.0;
+        
+        // Parametri modificabili din UI
+        let alpha = 0.3; // Rata de învățare
+        let gamma = 0.8; // Importanța viitorului
+        let epsilon = 0.3; // Curiozitatea (exploration rate)
+        let rewardTarget = 10;
+        let penaltyLava = -15;
+        const penaltyStep = -0.1; // Penalizare pas mic ca să găsească cel mai rapid traseu
+
+        // Direcțiile: 0 = Sus, 1 = Dreapta, 2 = Jos, 3 = Stânga
+        const dx = [0, 1, 0, -1];
+        const dy = [-1, 0, 1, 0];
+        const arrowSymbols = ["↑", "→", "↓", "←"];
+
+        // Construire interfață grid-board
+        function renderBoard() {
+            const board = document.getElementById('grid-board');
+            board.innerHTML = '';
+
+            for (let y = 0; y < GRID_SIZE; y++) {
+                for (let x = 0; x < GRID_SIZE; x++) {
+                    const cell = document.createElement('div');
+                    cell.className = "relative rounded-xl border flex flex-col items-center justify-center text-xs font-bold transition-all duration-200 select-none ";
+                    
+                    // Stabilire stare celulă curentă
+                    const isLava = lavas.some(l => l.x === x && l.y === y);
+                    const isTarget = (x === targetX && y === targetY);
+                    const isRobot = (x === robotX && y === robotY);
+
+                    // Design stil celulă
+                    if (isRobot) {
+                        cell.innerHTML = `<span class="text-3xl z-10 animate-bounce">🤖</span>`;
+                        cell.className += "bg-indigo-600/30 border-indigo-400 ring-2 ring-indigo-500/50 shadow-inner";
+                    } else if (isTarget) {
+                        cell.innerHTML = `<span class="text-3xl z-10">💎</span>`;
+                        cell.className += "bg-emerald-500/20 border-emerald-500/50";
+                    } else if (isLava) {
+                        cell.innerHTML = `<span class="text-3xl z-10">🔥</span>`;
+                        cell.className += "bg-rose-500/20 border-rose-500/50";
+                    } else {
+                        cell.className += "bg-slate-900/60 border-slate-800/80 hover:bg-slate-800/40";
+                        
+                        // Desenare săgeată cu direcția învățată de robot în acea celulă
+                        const qValues = Q_table[`${x},${y}`];
+                        const maxVal = Math.max(...qValues);
+                        const bestDir = qValues.indexOf(maxVal);
+
+                        if (maxVal > 0.1) {
+                            const arrowEl = document.createElement('span');
+                            arrowEl.innerText = arrowSymbols[bestDir];
+                            arrowEl.className = "text-cyan-400 font-extrabold text-lg opacity-85 transition-transform duration-300";
+                            cell.appendChild(arrowEl);
+                        } else if (maxVal < -0.1) {
+                            // Căsuța este evitată, zonă periculoasă (scor negativ datorită apropierii de foc)
+                            const warningEl = document.createElement('span');
+                            warningEl.innerText = "⚠️";
+                            warningEl.className = "text-rose-500/80 text-xs font-bold animate-pulse";
+                            cell.appendChild(warningEl);
+                        }
+                    }
+
+                    board.appendChild(cell);
+                }
+            }
+        }
+
+        // --- ALGORITMUL DE REINFORCEMENT LEARNING SIMPLU ---
+        function trainingStep() {
+            const stateKey = `${robotX},${robotY}`;
+            let action = 0;
+            
+            // Reset highlight pe linii de cod
+            resetCodeHighlights();
+
+            const badge = document.getElementById('decision-mode-badge');
+
+            // Pasul 1: Alegem acțiunea (Explorare vs Exploatare)
+            if (Math.random() < epsilon) {
+                // Explorare: alege direcție la întâmplare
+                action = Math.floor(Math.random() * 4);
+                highlightCodeLine('code-line-explore');
+                highlightCodeLine('code-line-greedy');
+                
+                badge.innerText = "🎲 Curiozitate (Explorare)";
+                badge.className = "px-3 py-1 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-cyan-600/30 border border-cyan-400 text-cyan-400 transition-all duration-150";
+            } else {
+                // Exploatare: folosește ce știi din tabel
+                const qValues = Q_table[stateKey];
+                const maxVal = Math.max(...qValues);
+                action = qValues.indexOf(maxVal);
+                highlightCodeLine('code-line-best');
+                
+                badge.innerText = "🧠 Memorie (Exploatare)";
+                badge.className = "px-3 py-1 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-emerald-600/30 border border-emerald-400 text-emerald-400 transition-all duration-150";
+            }
+
+            // Calculare noi coordonate
+            let nextX = robotX + dx[action];
+            let nextY = robotY + dy[action];
+
+            // Protecție margini grid (să nu cadă de pe foaie)
+            if (nextX < 0 || nextX >= GRID_SIZE || nextY < 0 || nextY >= GRID_SIZE) {
+                nextX = robotX;
+                nextY = robotY;
+            }
+
+            const nextStateKey = `${nextX},${nextY}`;
+            let reward = penaltyStep; // Penalizare mică pentru pas ca să găsească scurtătura
+            let isEpisodeEnd = false;
+            let statusResult = "";
+
+            highlightCodeLine('code-line-step');
+
+            // Pasul 2: Verificăm unde am aterizat
+            const hitLava = lavas.some(l => l.x === nextX && l.y === nextY);
+            const hitTarget = (nextX === targetX && nextY === targetY);
+
+            if (hitTarget) {
+                reward = rewardTarget;
+                isEpisodeEnd = true;
+                statusResult = "💎 SUCCES";
+                highlightCodeLine('code-line-reward');
+            } else if (hitLava) {
+                reward = penaltyLava;
+                isEpisodeEnd = true;
+                statusResult = "🔥 FOC";
+                highlightCodeLine('code-line-penalty');
+            }
+
+            currentEpisodeReward += reward;
+
+            // Pasul 3: Actualizarea memoriei în Tabela de Secrete (Q-Learning simplificat)
+            const oldQ = Q_table[stateKey][action];
+            const maxFutureQ = Math.max(...Q_table[nextStateKey]);
+            
+            Q_table[stateKey][action] = oldQ + alpha * (reward + gamma * maxFutureQ - oldQ);
+            highlightCodeLine('code-line-update');
+
+            // Actualizare poziție robot
+            robotX = nextX;
+            robotY = nextY;
+            stepsCount++;
+
+            // Verificare final episod
+            if (isEpisodeEnd) {
+                // Adăugăm în istoricul salvat
+                saveEpisodeToHistory(episodeCount, stepsCount, currentEpisodeReward, statusResult);
+
+                episodeCount++;
+                stepsCount = 0;
+                currentEpisodeReward = 0.0;
+                
+                // Reset la start
+                robotX = 0;
+                robotY = 0;
+            }
+
+            // Actualizare cifre în header
+            document.getElementById('stat-episode').innerText = episodeCount;
+            document.getElementById('stat-steps').innerText = stepsCount;
+            document.getElementById('stat-reward').innerText = currentEpisodeReward.toFixed(1);
+
+            renderBoard();
+        }
+
+        // --- SALVARE ISTORIC ---
+        function saveEpisodeToHistory(id, steps, reward, status) {
+            episodeHistory.unshift({ id, steps, reward, status });
+            if (episodeHistory.length > 5) {
+                episodeHistory.pop();
+            }
+            renderHistoryLog();
+        }
+
+        function renderHistoryLog() {
+            const container = document.getElementById('history-log');
+            container.innerHTML = '';
+
+            episodeHistory.forEach(ep => {
+                const item = document.createElement('div');
+                const isSuccess = ep.status.includes('SUCCES');
+                item.className = `flex justify-between items-center p-2 rounded-lg border ${
+                    isSuccess ? 'bg-emerald-950/40 border-emerald-500/20 text-emerald-300' : 'bg-rose-950/40 border-rose-500/20 text-rose-300'
+                }`;
+                item.innerHTML = `
+                    <span>🤖 Ep. ${ep.id}</span>
+                    <span class="font-bold">${ep.steps} pași</span>
+                    <span class="text-[10px] bg-slate-900 px-2 py-0.5 rounded border border-slate-700">${ep.status}</span>
+                `;
+                container.appendChild(item);
+            });
+        }
+
+        // --- MANAGEMENT UI & SLIDERS ---
+        function updateSliders() {
+            rewardTarget = parseInt(document.getElementById('param-reward-target').value);
+            penaltyLava = parseInt(document.getElementById('param-penalty-lava').value);
+            epsilon = parseFloat(document.getElementById('param-curiosity').value) / 100;
+
+            // Update texte în interfață
+            document.getElementById('lbl-reward-target').innerText = (rewardTarget > 0 ? "+" : "") + rewardTarget;
+            document.getElementById('lbl-penalty-lava').innerText = penaltyLava;
+            document.getElementById('lbl-curiosity').innerText = Math.round(epsilon * 100) + "%";
+
+            // Update cod vizual
+            document.getElementById('code-val-curiosity').innerText = Math.round(epsilon * 100) + "%";
+            document.getElementById('code-val-target').innerText = (rewardTarget > 0 ? "+" : "") + rewardTarget;
+            document.getElementById('code-val-lava').innerText = penaltyLava;
+
+            // Update viteză loop
+            const speedVal = parseInt(document.getElementById('param-speed').value);
+            const speedLbl = document.getElementById('lbl-speed');
+            let delay = 500;
+
+            if (speedVal === 1) {
+                speedLbl.innerText = "Normal";
+                delay = 500;
+            } else if (speedVal === 2) {
+                speedLbl.innerText = "Rapid 🚀";
+                delay = 150;
+            } else {
+                speedLbl.innerText = "Super Turbo ⚡";
+                delay = 30;
+            }
+
+            // Repornim intervalul dacă simulatorul rula
+            if (isPlaying) {
+                clearInterval(trainInterval);
+                trainInterval = setInterval(trainingStep, delay);
+            }
+        }
+
+        // Activare/Dezactivare redare antrenament
+        function togglePlay() {
+            const btn = document.getElementById('btn-play');
+            const icon = document.getElementById('play-icon');
+            const text = document.getElementById('play-text');
+
+            if (isPlaying) {
+                isPlaying = false;
+                clearInterval(trainInterval);
+                btn.className = "bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold py-3 px-4 rounded-2xl shadow transition transform active:scale-95 flex items-center justify-center gap-2";
+                icon.innerText = "▶️";
+                text.innerText = "Pornește";
+            } else {
+                isPlaying = true;
+                const speedVal = parseInt(document.getElementById('param-speed').value);
+                let delay = 500;
+                if (speedVal === 2) delay = 150;
+                if (speedVal === 3) delay = 30;
+
+                trainInterval = setInterval(trainingStep, delay);
+                btn.className = "bg-amber-600 hover:bg-amber-700 text-white text-sm font-bold py-3 px-4 rounded-2xl shadow transition transform active:scale-95 flex items-center justify-center gap-2";
+                icon.innerText = "⏸️";
+                text.innerText = "Oprește";
+            }
+        }
+
+        // Resetare completă antrenament
+        function resetTraining() {
+            if (isPlaying) {
+                togglePlay();
+            }
+            robotX = 0;
+            robotY = 0;
+            stepsCount = 0;
+            episodeCount = 1;
+            currentEpisodeReward = 0.0;
+            episodeHistory = [];
+            
+            document.getElementById('stat-episode').innerText = episodeCount;
+            document.getElementById('stat-steps').innerText = stepsCount;
+            document.getElementById('stat-reward').innerText = "0.0";
+            document.getElementById('history-log').innerHTML = '<p class="text-slate-500 italic text-center">Niciun episod încheiat încă. Pornește robotul!</p>';
+            
+            document.getElementById('decision-mode-badge').innerText = "Așteaptă Start...";
+            document.getElementById('decision-mode-badge').className = "px-3 py-1 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-slate-800 text-slate-400";
+
+            initQTable();
+            resetCodeHighlights();
+            renderBoard();
+        }
+
+        // Efecte luminoase pe liniile de cod active
+        function highlightCodeLine(id) {
+            const line = document.getElementById(id);
+            if (line) {
+                line.classList.add('bg-indigo-600/40', 'text-white', 'border-l-4', 'border-indigo-400');
+            }
+        }
+
+        function resetCodeHighlights() {
+            const ids = ['code-line-explore', 'code-line-greedy', 'code-line-best', 'code-line-step', 'code-line-reward', 'code-line-penalty', 'code-line-update'];
+            ids.forEach(id => {
+                const el = document.getElementById(id);
+                if (el) {
+                    el.className = "px-2 py-0.5 rounded transition duration-200";
+                }
+            });
+        }
+
+        // Start aplicație
+        window.onload = function() {
+            initQTable();
+            updateSliders();
+            renderBoard();
+        };
+    </script>
+</body>
+</html>
